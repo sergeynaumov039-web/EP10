@@ -6,12 +6,37 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: unzip -q *.zip
-      - name: Fix imports
+      - name: Patch code
         working-directory: EP10Deck/app/src/main/java/app/ep10deck
         run: |
           for f in Components.kt Screens.kt; do
             grep -q 'core\.animateFloat' $f || sed -i '/core\.LinearEasing/a import androidx.compose.animation.core.animateFloat' $f
           done
+          cat > Protocol.kt <<'EOF'
+          package app.ep10deck
+
+          import java.util.UUID
+
+          object Protocol {
+              const val CONFIGURED = true
+              enum class Transport { GATT, SPP }
+              val TRANSPORT = Transport.SPP
+              val SERVICE_UUID: UUID = UUID.fromString("00000000-0000-1000-8000-00805f9b34fb")
+              val WRITE_UUID: UUID = UUID.fromString("00000000-0000-1000-8000-00805f9b34fb")
+              val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805f9b34fb")
+
+              fun encode(cmd: Command): ByteArray {
+                  if (cmd !is Command.SetAnc) error("EQ and codec are not supported yet")
+                  val (mode, level) = when (cmd.mode) {
+                      AncMode.OFF -> 0x00 to 0xFF
+                      AncMode.ANC -> 0x01 to 0x65
+                      AncMode.AMBIENT -> 0x02 to 0xFF
+                      AncMode.ADAPTIVE -> error("ADAPTIVE is not supported")
+                  }
+                  return byteArrayOf(0xBA.toByte(), 0x34, mode.toByte(), level.toByte())
+              }
+          }
+          EOF
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
