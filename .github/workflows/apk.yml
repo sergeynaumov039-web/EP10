@@ -25,15 +25,38 @@ jobs:
               val WRITE_UUID: UUID = UUID.fromString("00000000-0000-1000-8000-00805f9b34fb")
               val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805f9b34fb")
 
-              fun encode(cmd: Command): ByteArray {
-                  if (cmd !is Command.SetAnc) error("EQ and codec are not supported yet")
-                  val (mode, level) = when (cmd.mode) {
+              fun encode(cmd: Command): ByteArray = when (cmd) {
+                  is Command.SetAnc -> anc(cmd.mode)
+                  is Command.SetEq -> eq(cmd.gains)
+                  is Command.SetCodec -> error("Codec is not supported yet")
+              }
+
+              private fun anc(m: AncMode): ByteArray {
+                  val (mode, level) = when (m) {
                       AncMode.OFF -> 0x00 to 0xFF
                       AncMode.ANC -> 0x01 to 0x65
                       AncMode.AMBIENT -> 0x02 to 0xFF
                       AncMode.ADAPTIVE -> error("ADAPTIVE is not supported")
                   }
                   return byteArrayOf(0xBA.toByte(), 0x34, mode.toByte(), level.toByte())
+              }
+
+              private fun eq(gains: List<Int>): ByteArray {
+                  val preset = Eq.PRESETS.indexOfFirst { it.second == gains }
+                  if (preset >= 0) return byteArrayOf(0xBA.toByte(), 0x31, preset.toByte())
+                  val out = mutableListOf<Byte>(0xBA.toByte(), 0x31, 0x08)
+                  fun u16(v: Int) {
+                      out.add((v and 0xFF).toByte())
+                      out.add((v shr 8).toByte())
+                  }
+                  listOf(62, 125, 250, 500, 1000, 2000, 4000, 8000).forEachIndexed { i, f ->
+                      u16(f)
+                      u16(gains[i + 1] * 10 + 120)
+                      u16(10)
+                      out.add(1)
+                      out.add(0)
+                  }
+                  return out.toByteArray()
               }
           }
           EOF
